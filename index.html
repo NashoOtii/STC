@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Multiplayer Scrabble Clock (2–4 Players)</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono for crisp tabular numbers -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    input {
+      user-select: text;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: #090d16;
+      color: #f8fafc;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+
+    .tabular-clock {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.03em;
+    }
+
+    /* Active turn subtle glow & pulse */
+    @keyframes activeBorderPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.9), 0 0 28px rgba(16, 185, 129, 0.25);
+      }
+      50% {
+        box-shadow: 0 0 0 4px rgba(52, 211, 153, 1), 0 0 42px rgba(16, 185, 129, 0.45);
+      }
+    }
+
+    @keyframes overtimePulse {
+      0%, 100% {
+        box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.9), 0 0 28px rgba(244, 63, 94, 0.3);
+      }
+      50% {
+        box-shadow: 0 0 0 4px rgba(251, 113, 133, 1), 0 0 42px rgba(244, 63, 94, 0.5);
+      }
+    }
+
+    .card-active {
+      animation: activeBorderPulse 2.2s infinite ease-in-out;
+    }
+
+    .card-active-overtime {
+      animation: overtimePulse 1.4s infinite ease-in-out;
+    }
+
+    /* Tabletop Orientation Rotations for cards sitting around a flat device */
+    .rotate-180-table {
+      transform: rotate(180deg);
+    }
+    .rotate-90-table {
+      transform: rotate(90deg);
+    }
+    .rotate-neg90-table {
+      transform: rotate(-90deg);
+    }
+
+    /* Custom Scrollbar for Setup Screen */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100">
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 1: PRE-GAME SETUP SCREEN                                         -->
+  <!-- ===================================================================== -->
+  <div id="setup-screen" class="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 max-w-2xl mx-auto w-full">
+    <!-- Header -->
+    <div class="text-center mb-6">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold tracking-wider uppercase mb-3">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        Tournament & Casual Clock
+      </div>
+      <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+        Multiplayer Scrabble Clock
+      </h1>
+    </div>
+
+    <!-- Setup Card -->
+    <div class="w-full bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-6">
+
+      <!-- 1. Player Count Selector -->
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+          1. Number of Players
+        </label>
+        <div class="grid grid-cols-3 gap-3" id="player-count-group">
+          <button type="button" data-count="2" class="count-btn py-3 px-4 rounded-xl font-bold text-base border transition-all bg-slate-800/60 border-slate-700 text-slate-300 hover:border-slate-500">
+            2 Players
+          </button>
+          <button type="button" data-count="3" class="count-btn py-3 px-4 rounded-xl font-bold text-base border transition-all bg-emerald-600 border-emerald-400 text-white shadow-lg shadow-emerald-950/50">
+            3 Players
+          </button>
+          <button type="button" data-count="4" class="count-btn py-3 px-4 rounded-xl font-bold text-base border transition-all bg-slate-800/60 border-slate-700 text-slate-300 hover:border-slate-500">
+            4 Players
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. Customizable Player Names (Clockwise Order) -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-400">
+            2. Player Names (Clockwise Order)
+          </label>
+          <span class="text-xs text-slate-500">Tap to edit</span>
+        </div>
+        <div id="player-names-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- Dynamically populated inputs -->
+        </div>
+      </div>
+
+      <!-- 3. Time Control Presets -->
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+          3. Time Per Player
+        </label>
+        <div class="grid grid-cols-5 gap-2" id="time-preset-group">
+          <button type="button" data-mins="15" class="time-btn py-2.5 rounded-xl font-semibold text-sm border transition-all bg-slate-800/60 border-slate-700 text-slate-300 hover:border-slate-500">
+            15m
+          </button>
+          <button type="button" data-mins="20" class="time-btn py-2.5 rounded-xl font-semibold text-sm border transition-all bg-slate-800/60 border-slate-700 text-slate-300 hover:border-slate-500">
+            20m
+          </button>
+          <button type="button" data-mins="25" class="time-btn py-2.5 rounded-xl font-semibold text-sm border transition-all bg-emerald-600 border-emerald-400 text-white shadow-md">
+            25m
+          </button>
+          <button type="button" data-mins="30" class="time-btn py-2.5 rounded-xl font-semibold text-sm border transition-all bg-slate-800/60 border-slate-700 text-slate-300 hover:border-slate-500">
+            30m
+          </button>
+          <button type="button" data-mins="custom" id="custom-time-btn" class="time-btn py-2.5 rounded-xl font-semibold text-sm border transition-all bg-slate-800/60 border-slate-700 text-slate-300 hover:border-slate-500">
+            Custom
+          </button>
+        </div>
+
+        <!-- Custom Minutes Input (hidden unless Custom selected) -->
+        <div id="custom-time-wrapper" class="hidden mt-3 flex items-center gap-3 bg-slate-950/70 p-3 rounded-xl border border-slate-800">
+          <label for="custom-minutes-input" class="text-sm text-slate-300 font-medium">Custom Minutes:</label>
+          <input id="custom-minutes-input" type="number" min="1" max="180" value="10"
+            class="w-24 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white font-mono font-bold text-center focus:outline-none focus:border-emerald-500" />
+          <span class="text-xs text-slate-500">(1 – 180 min)</span>
+        </div>
+      </div>
+
+      <!-- 4. Rules & Layout Toggles -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+        <!-- Overtime Rule -->
+        <div class="bg-slate-950/60 border border-slate-800/90 rounded-xl p-3.5">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Overtime Rule</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="rule-overtime-btn" class="py-2 px-2.5 rounded-lg text-xs font-bold border transition-all bg-emerald-600/20 border-emerald-500 text-emerald-300">
+              Scrabble (-10/m)
+            </button>
+            <button type="button" id="rule-suddendeath-btn" class="py-2 px-2.5 rounded-lg text-xs font-bold border transition-all bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200">
+              Quit
+            </button>
+          </div>
+          <p id="rule-desc" class="text-[11px] text-slate-400 mt-2 leading-relaxed">
+            Counts into negative time; deducts 10 pts per started minute of overtime.
+          </p>
+        </div>
+
+        <!-- Table Orientation Mode -->
+        <div class="bg-slate-950/60 border border-slate-800/90 rounded-xl p-3.5">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Table Orientation</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="orient-table-btn" class="py-2 px-2.5 rounded-lg text-xs font-bold border transition-all bg-emerald-600/20 border-emerald-500 text-emerald-300">
+              Tabletop Rotated
+            </button>
+            <button type="button" id="orient-grid-btn" class="py-2 px-2.5 rounded-lg text-xs font-bold border transition-all bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200">
+              Standard Grid
+            </button>
+          </div>
+          <p id="orient-desc" class="text-[11px] text-slate-400 mt-2 leading-relaxed">
+            Faces edges of phone/tablet so each player reads their clock right-side-up.
+          </p>
+        </div>
+      </div>
+
+      <!-- 5. Sound Toggle & Start Button -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pt-2 border-t border-slate-800/80">
+        <button type="button" id="sound-toggle-btn" class="flex items-center justify-center sm:justify-start gap-2.5 px-4 py-2.5 rounded-xl bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 text-sm font-medium text-slate-200 transition-colors">
+          <span id="sound-icon">🔊</span>
+          <span id="sound-label">Sound Cues: ON</span>
+        </button>
+
+        <button type="button" id="start-game-btn" class="flex-1 sm:flex-initial px-8 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-extrabold text-base tracking-wide shadow-lg shadow-emerald-950/60 transition-all cursor-pointer">
+          START CLOCK →
+        </button>
+      </div>
+    </div>
+
+    <!-- Footer Tip -->
+    <p class="text-xs text-slate-500 mt-5 text-center">
+      Tip: Place device in center of table. Press <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 font-mono">Space</kbd> to pass turns or <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 font-mono">P</kbd> for Challenge Hold.
+    </p>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 2: ACTIVE GAMEPLAY CLOCK INTERFACE (100dvh, NO SCROLL)           -->
+  <!-- ===================================================================== -->
+  <div id="game-screen" class="hidden fixed inset-0 flex flex-col bg-slate-950 overflow-hidden">
+
+    <!-- Top Neutral Control Bar -->
+    <header class="h-14 sm:h-16 px-3 sm:px-5 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2 z-20 shrink-0">
+      <!-- Left: Wake Lock & Rule Badge -->
+      <div class="flex items-center gap-2 min-w-0">
+        <button type="button" id="reset-open-btn" title="Reset or Return to Setup"
+          class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/70 transition-colors flex items-center gap-1.5 text-xs font-semibold">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+          </svg>
+          <span class="hidden sm:inline">Setup</span>
+        </button>
+
+        <div id="wakelock-badge" class="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/60 text-[11px] font-medium text-slate-400">
+          <span id="wakelock-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+          <span id="wakelock-text">Screen Awake</span>
+        </div>
+      </div>
+
+      <!-- Center: Global Pause / Challenge Hold & Undo -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button type="button" id="undo-btn" disabled title="Undo Last Turn Pass"
+          class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:pointer-events-none text-slate-200 border border-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-all">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
+          </svg>
+          <span>Undo</span>
+        </button>
+
+        <button type="button" id="pause-btn"
+          class="px-4 sm:px-5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 text-amber-300 font-bold text-xs sm:text-sm tracking-wide flex items-center gap-2 transition-all">
+          <svg id="pause-icon" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M6 5h4v14H6V5zm8 0h4v14h-4V5z"/>
+          </svg>
+          <span id="pause-btn-text">HOLD / PAUSE</span>
+        </button>
+      </div>
+
+      <!-- Right: Orientation Quick Toggle & Sound -->
+      <div class="flex items-center gap-2">
+        <button type="button" id="ingame-orient-btn" title="Toggle Tabletop Rotation"
+          class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/70 text-xs font-semibold flex items-center gap-1.5 transition-colors">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+          </svg>
+          <span class="hidden sm:inline" id="ingame-orient-label">Tabletop</span>
+        </button>
+
+        <button type="button" id="ingame-sound-btn" title="Toggle Sound"
+          class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/70 text-sm transition-colors">
+          <span id="ingame-sound-icon">🔊</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Player Zones Grid -->
+    <main id="players-grid" class="flex-1 p-2.5 sm:p-4 grid gap-2.5 sm:gap-4 overflow-hidden relative">
+      <!-- Player cards dynamically injected here -->
+    </main>
+
+    <!-- Challenge / Pause Full Overlay Banner -->
+    <div id="pause-overlay" class="hidden fixed inset-x-0 top-14 sm:top-16 bottom-0 bg-slate-950/85 backdrop-blur-md z-30 flex flex-col items-center justify-center p-6 text-center">
+      <div class="max-w-md w-full bg-slate-900 border-2 border-amber-500/60 rounded-3xl p-6 sm:p-8 shadow-2xl">
+        <div class="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center mx-auto mb-4">
+          <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M6 5h4v14H6V5zm8 0h4v14h-4V5z"/>
+          </svg>
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+          CHALLENGE / PAUSED
+        </h2>
+        <p class="text-slate-400 text-sm mt-2">
+          All clocks are frozen for word adjudication or score verification.
+        </p>
+
+        <div id="paused-active-info" class="mt-5 py-2.5 px-4 rounded-xl bg-slate-950/80 border border-slate-800 text-sm text-slate-300">
+          Current Turn: <strong id="paused-player-name" class="text-emerald-400">Player 1</strong>
+        </div>
+
+        <button type="button" id="resume-btn"
+          class="mt-6 w-full py-4 px-6 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-extrabold text-base tracking-wide shadow-lg shadow-emerald-950/50 transition-all cursor-pointer">
+          RESUME CLOCK (P)
+        </button>
+      </div>
+    </div>
+
+    <!-- Custom Reset / Back to Setup Confirmation Modal (Never uses window.confirm) -->
+    <div id="reset-modal" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+      <div class="max-w-sm w-full bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl">
+        <h3 class="text-xl font-bold text-white">End Current Game?</h3>
+        <p class="text-slate-400 text-sm mt-2">
+          Choose whether to restart the clocks with the same players or return to the setup screen.
+        </p>
+        <div class="mt-6 flex flex-col gap-2.5">
+          <button type="button" id="restart-same-btn"
+            class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition-colors">
+            Restart Same Match
+          </button>
+          <button type="button" id="back-to-setup-btn"
+            class="w-full py-3 px-4 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 font-bold text-sm transition-colors">
+            Back to Setup Screen
+          </button>
+          <button type="button" id="cancel-reset-btn"
+            class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-sm transition-colors mt-1">
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION LOGIC (STATE MACHINE, WEB AUDIO, WAKE LOCK, RENDERER)     -->
+  <!-- ===================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      // -----------------------------------------------------------------------
+      // 1. WEB AUDIO SYNTHESIZER (Zero external sound files required)
+      // -----------------------------------------------------------------------
+      class SoundEngine {
+        constructor() {
+          this.enabled = true;
+          this.ctx = null;
+        }
+
+        ensureContext() {
+          if (!this.enabled) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+            }
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        }
+
+        // Tactile mechanical clock button click
+        playTurnSwitch() {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(160, now + 0.055);
+
+          gain.gain.setValueAtTime(0.28, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.065);
+        }
+
+        // Subtle low-time warning beep (at 1:00 and 0:10)
+        playWarningBeep(urgent = false) {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(urgent ? 880 : 660, now);
+
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        }
+
+        // Double chime when crossing 0:00 into overtime or quit
+        playOvertimeChime() {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+
+          [587.33, 440].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            const start = now + idx * 0.14;
+            osc.frequency.setValueAtTime(freq, start);
+
+            gain.gain.setValueAtTime(0.22, start);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.25);
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.26);
+          });
+        }
+
+        // Pause / Resume tone
+        playPauseToggle(paused) {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(paused ? 440 : 580, now);
+          osc.frequency.linearRampToValueAtTime(paused ? 330 : 720, now + 0.09);
+
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.11);
+        }
+      }
+
+      const sound = new SoundEngine();
+
+      // -----------------------------------------------------------------------
+      // 2. SCREEN WAKE LOCK MANAGER
+      // -----------------------------------------------------------------------
+      class WakeLockManager {
+        constructor() {
+          this.sentinel = null;
+          this.badge = document.getElementById('wakelock-badge');
+          this.dot = document.getElementById('wakelock-dot');
+          this.text = document.getElementById('wakelock-text');
+        }
+
+        async request() {
+          if (!('wakeLock' in navigator)) return;
+          try {
+            this.sentinel = await navigator.wakeLock.request('screen');
+            this.updateUI(true);
+            this.sentinel.addEventListener('release', () => {
+              this.updateUI(false);
+            });
+          } catch (err) {
+            this.updateUI(false);
+          }
+        }
+
+        async release() {
+          if (this.sentinel) {
+            try {
+              await this.sentinel.release();
+            } catch (e) {}
+            this.sentinel = null;
+          }
+          this.updateUI(false);
+        }
+
+        updateUI(active) {
+          if (!this.badge) return;
+          this.badge.classList.remove('hidden');
+          if (active) {
+            this.dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+            this.text.textContent = 'Screen Awake';
+            this.text.className = 'text-emerald-300';
+          } else {
+            this.dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+            this.text.textContent = 'Auto-Lock Normal';
+            this.text.className = 'text-slate-400';
+          }
+        }
+      }
+
+      const wakeLock = new WakeLockManager();
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && state.status === 'running') {
+          wakeLock.request();
+        }
+      });
+
+      // -----------------------------------------------------------------------
+      // 3. APPLICATION STATE
+      // -----------------------------------------------------------------------
+      const state = {
+        // Setup settings
+        playerCount: 3,
+        playerNames: ['Player 1', 'Player 2', 'Player 3', 'Player 4'],
+        minutesPerPlayer: 25,
+        isCustomTime: false,
+        overtimeMode: 'scrabble', // 'scrabble' (-10 pts/min) | 'suddendeath' (stops at 0)
+        orientation: 'tabletop',  // 'tabletop' | 'grid'
+
+        // Runtime game state
+        status: 'setup', // 'setup' | 'ready' | 'running' | 'paused'
+        players: [],     // { id, name, remainingMs, moves, skipped, warned60, warned10, warnedZero }
+        activeIndex: 0,
+        lastTickTimestamp: null,
+        rafId: null,
+        history: []      // Undo stack storing deep snapshots of players + activeIndex
+      };
+
+      // -----------------------------------------------------------------------
+      // 4. DOM REFERENCES
+      // -----------------------------------------------------------------------
+      const setupScreen = document.getElementById('setup-screen');
+      const gameScreen = document.getElementById('game-screen');
+      const playerNamesContainer = document.getElementById('player-names-container');
+      const customTimeWrapper = document.getElementById('custom-time-wrapper');
+      const customMinutesInput = document.getElementById('custom-minutes-input');
+      const playersGrid = document.getElementById('players-grid');
+
+      const pauseOverlay = document.getElementById('pause-overlay');
+      const pausedPlayerName = document.getElementById('paused-player-name');
+      const pauseBtn = document.getElementById('pause-btn');
+      const pauseBtnText = document.getElementById('pause-btn-text');
+      const undoBtn = document.getElementById('undo-btn');
+
+      const resetModal = document.getElementById('reset-modal');
+
+      // -----------------------------------------------------------------------
+      // 5. SETUP SCREEN LOGIC
+      // -----------------------------------------------------------------------
+      function renderPlayerNameInputs() {
+        playerNamesContainer.innerHTML = '';
+        for (let i = 0; i < state.playerCount; i++) {
+          const wrapper = document.createElement('div');
+          wrapper.className = 'flex items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 focus-within:border-emerald-500 transition-colors';
+
+          const badge = document.createElement('span');
+          badge.className = 'w-6 h-6 rounded-lg bg-slate-800 text-slate-300 font-mono text-xs font-bold flex items-center justify-center shrink-0';
+          badge.textContent = i + 1;
+
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.maxLength = 18;
+          input.value = state.playerNames[i] || `Player ${i + 1}`;
+          input.placeholder = `Player ${i + 1}`;
+          input.className = 'w-full bg-transparent text-white font-semibold text-sm focus:outline-none';
+          input.addEventListener('input', (e) => {
+            state.playerNames[i] = e.target.value;
+          });
+
+          wrapper.appendChild(badge);
+          wrapper.appendChild(input);
+          playerNamesContainer.appendChild(wrapper);
+        }
+      }
+
+      // Player count buttons
+      document.querySelectorAll('.count-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.playerCount = parseInt(btn.dataset.count, 10);
+          document.querySelectorAll('.count-btn').forEach((b) => {
+            const selected = parseInt(b.dataset.count, 10) === state.playerCount;
+            b.className = selected
+              ? 'count-btn py-3 px-4 rounded-xl font-bold text-base border transition-all bg-emerald-600 border-emerald-400 text-white shadow-lg shadow-emerald-950/50'
+              : 'count-btn py-3 px-4 rounded-xl font-bold text-base border transition-all bg-slate-800/60 border-slate-700 text-slate-300 hover:border-slate-500';
+          });
+          renderPlayerNameInputs();
+        });
+      });
+
+      // Time preset buttons
+      document.querySelectorAll('.time-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = btn.dataset.mins;
+          document.querySelectorAll('.time-btn').forEach((b) => {
+            b.className = 'time-btn py-2.5 rounded-xl font-semibold text-sm border transition-all bg-slate-800/60 border-slate-700 text-slate-300 hover:border-slate-500';
+          });
+          btn.className = 'time-btn py-2.5 rounded-xl font-semibold text-sm border transition-all bg-emerald-600 border-emerald-400 text-white shadow-md';
+
+          if (val === 'custom') {
+            state.isCustomTime = true;
+            customTimeWrapper.classList.remove('hidden');
+            const parsed = Math.max(1, Math.min(180, parseInt(customMinutesInput.value, 10) || 10));
+            state.minutesPerPlayer = parsed;
+          } else {
+            state.isCustomTime = false;
+            customTimeWrapper.classList.add('hidden');
+            state.minutesPerPlayer = parseInt(val, 10);
+          }
+        });
+      });
+
+      customMinutesInput.addEventListener('input', () => {
+        const parsed = Math.max(1, Math.min(180, parseInt(customMinutesInput.value, 10) || 1));
+        state.minutesPerPlayer = parsed;
+      });
+
+      // Overtime mode toggle
+      const ruleOvertimeBtn = document.getElementById('rule-overtime-btn');
+      const ruleSuddenDeathBtn = document.getElementById('rule-suddendeath-btn');
+      const ruleDesc = document.getElementById('rule-desc');
+
+      ruleOvertimeBtn.addEventListener('click', () => {
+        state.overtimeMode = 'scrabble';
+        ruleOvertimeBtn.className = 'py-2 px-2.5 rounded-lg text-xs font-bold border transition-all bg-emerald-600/20 border-emerald-500 text-emerald-300';
+        ruleSuddenDeathBtn.className = 'py-2 px-2.5 rounded-lg text-xs font-bold border transition-all bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200';
+        ruleDesc.textContent = 'Counts into negative time; deducts 10 pts per started minute of overtime.';
+      });
+
+      ruleSuddenDeathBtn.addEventListener('click', () => {
+        state.overtimeMode = 'suddendeath';
+        ruleSuddenDeathBtn.className = 'py-2 px-2.5 rounded-lg text-xs font-bold border transition-all bg-emerald-600/20 border-emerald-500 text-emerald-300';
+        ruleOvertimeBtn.className = 'py-2 px-2.5 rounded-lg text-xs font-bold border transition-all bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200';
+        ruleDesc.textContent = 'Clock stops at 0:00 (Flagged / Out of Time).';
+      });
+
+      // Table Orientation toggle
+      const orientTableBtn = document.getElementById('orient-table-btn');
+      const orientGridBtn = document.getElementById('orient-grid-btn');
+      const orientDesc = document.getElementById('orient-desc');
+
+      orientTableBtn.addEventListener('click', () => {
+        state.orientation = 'tabletop';
+        orientTableBtn.className = 'py-2 px-2.5 rounded-lg text-xs font-bold border transition-all bg-emerald-600/20 border-emerald-500 text-emerald-300';
+        orientGridBtn.className = 'py-2 px-2.5 rounded-lg text-xs font-bold border transition-all bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200';
+        orientDesc.textContent = 'Faces edges of phone/tablet so each player reads their clock right-side-up.';
+      });
+
+      orientGridBtn.addEventListener('click', () => {
+        state.orientation = 'grid';
+        orientGridBtn.className = 'py-2 px-2.5 rounded-lg text-xs font-bold border transition-all bg-emerald-600/20 border-emerald-500 text-emerald-300';
+        orientTableBtn.className = 'py-2 px-2.5 rounded-lg text-xs font-bold border transition-all bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200';
+        orientDesc.textContent = 'All player clocks upright; ideal for laptops or external displays.';
+      });
+
+      // Sound toggle sync across Setup and Game screens
+      function syncSoundUI() {
+        const icon = sound.enabled ? '🔊' : '🔇';
+        document.getElementById('sound-icon').textContent = icon;
+        document.getElementById('sound-label').textContent = sound.enabled ? 'Sound Cues: ON' : 'Sound Cues: OFF';
+        document.getElementById('ingame-sound-icon').textContent = icon;
+      }
+
+      document.getElementById('sound-toggle-btn').addEventListener('click', () => {
+        sound.enabled = !sound.enabled;
+        if (sound.enabled) sound.playTurnSwitch();
+        syncSoundUI();
+      });
+
+      document.getElementById('ingame-sound-btn').addEventListener('click', () => {
+        sound.enabled = !sound.enabled;
+        if (sound.enabled) sound.playTurnSwitch();
+        syncSoundUI();
+      });
+
+      // -----------------------------------------------------------------------
+      // 6. GAME INITIALIZATION & TIME FORMATTING
+      // -----------------------------------------------------------------------
+      function initGame() {
+        const totalMs = state.minutesPerPlayer * 60 * 1000;
+        state.players = [];
+
+        for (let i = 0; i < state.playerCount; i++) {
+          const cleanName = (state.playerNames[i] || '').trim() || `Player ${i + 1}`;
+          state.players.push({
+            id: i,
+            name: cleanName,
+            remainingMs: totalMs,
+            moves: 0,
+            skipped: false,
+            warned60: false,
+            warned10: false,
+            warnedZero: false
+          });
+        }
+
+        state.activeIndex = 0;
+        state.status = 'ready'; // Starts on first tap or Spacebar so player 1 isn't rushed immediately
+        state.history = [];
+        state.lastTickTimestamp = null;
+
+        setupScreen.classList.add('hidden');
+        gameScreen.classList.remove('hidden');
+        pauseOverlay.classList.add('hidden');
+        resetModal.classList.add('hidden');
+
+        updateUndoButton();
+        updateOrientationLabel();
+        renderPlayerCards();
+        startLoop();
+        wakeLock.request();
+      }
+
+      document.getElementById('start-game-btn').addEventListener('click', () => {
+        sound.ensureContext();
+        initGame();
+      });
+
+      /**
+       * Formats milliseconds into tournament Scrabble clock display:
+       * - Positive >= 10s: MM:SS
+       * - Positive < 10s:  0:09.4 (shows tenths of a second)
+       * - Negative (Overtime): -0:01, -1:15
+       */
+      function formatClockTime(ms) {
+        if (ms < 0) {
+          const absMs = Math.abs(ms);
+          const totalSec = Math.floor(absMs / 1000);
+          const mins = Math.floor(totalSec / 60);
+          const secs = totalSec % 60;
+          return `-${mins}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        if (ms === 0) {
+          return '0:00';
+        }
+
+        if (ms < 10000) {
+          const secs = Math.floor(ms / 1000);
+          const tenths = Math.floor((ms % 1000) / 100);
+          return `0:0${secs}.${tenths}`;
+        }
+
+        const totalSec = Math.ceil(ms / 1000);
+        const mins = Math.floor(totalSec / 60);
+        const secs = totalSec % 60;
+        return `${mins}:${secs.toString().padStart(2, '0')}`;
+      }
+
+      /**
+       * Official Scrabble Overtime Penalty:
+       * -10 points per started minute of overtime (e.g., -0:01 -> -10 pts, -1:01 -> -20 pts)
+       */
+      function calculateOvertimePenalty(ms) {
+        if (ms >= 0) return 0;
+        const overtimeMs = Math.abs(ms);
+        const startedMinutes = Math.ceil(overtimeMs / 60000);
+        return startedMinutes * 10;
+      }
+
+      // -----------------------------------------------------------------------
+      // 7. CIRCULAR TURN STATE MACHINE & UNDO STACK
+      // -----------------------------------------------------------------------
+      function pushUndoSnapshot() {
+        state.history.push({
+          activeIndex: state.activeIndex,
+          players: state.players.map((p) => ({ ...p }))
+        });
+        if (state.history.length > 25) {
+          state.history.shift();
+        }
+        updateUndoButton();
+      }
+
+      function undoLastTurn() {
+        if (state.history.length === 0 || state.status === 'paused') return;
+        const prev = state.history.pop();
+        state.players = prev.players;
+        state.activeIndex = prev.activeIndex;
+        state.lastTickTimestamp = performance.now();
+        sound.playPauseToggle(false);
+        updateUndoButton();
+        renderPlayerCards();
+      }
+
+      function updateUndoButton() {
+        undoBtn.disabled = state.history.length === 0 || state.status === 'paused';
+      }
+
+      function getNextActivePlayerIndex(currentIndex) {
+        const count = state.players.length;
+        for (let offset = 1; offset <= count; offset++) {
+          const candidate = (currentIndex + offset) % count;
+          if (!state.players[candidate].skipped) {
+            return candidate;
+          }
+        }
+        return currentIndex; // Fallback if everyone is marked skipped
+      }
+
+      function handlePlayerZoneTap(playerIndex) {
+        if (state.status === 'paused') return;
+
+        // Only the active player can tap their own zone to pass turn
+        if (playerIndex !== state.activeIndex) return;
+
+        // If game is in 'ready' state (before clock begins ticking), first tap starts Player 1's clock OR passes?
+        // Standard UX: Start Player 1 immediately upon entering game, OR tap active card to start/pass.
+        // Making clock start running immediately upon pressing "START CLOCK" is intuitive, or if paused/ready:
+        if (state.status === 'ready') {
+          state.status = 'running';
+          state.lastTickTimestamp = performance.now();
+          sound.playTurnSwitch();
+          renderPlayerCards();
+          return;
+        }
+
+        // Save snapshot before advancing turn
+        pushUndoSnapshot();
+
+        // Increment move count for the player finishing their turn
+        state.players[state.activeIndex].moves += 1;
+
+        // Advance circularly to next non-skipped player
+        state.activeIndex = getNextActivePlayerIndex(state.activeIndex);
+        state.lastTickTimestamp = performance.now();
+
+        sound.playTurnSwitch();
+        renderPlayerCards();
+      }
+
+      function togglePlayerSkip(playerIndex, event) {
+        event.stopPropagation();
+        const target = state.players[playerIndex];
+
+        // Prevent skipping the last remaining active player
+        const activeCount = state.players.filter((p) => !p.skipped).length;
+        if (!target.skipped && activeCount <= 1) {
+          return;
+        }
+
+        pushUndoSnapshot();
+        target.skipped = !target.skipped;
+
+        // If the currently active player just marked themselves "Out/Skipped", advance turn immediately
+        if (target.skipped && playerIndex === state.activeIndex) {
+          state.activeIndex = getNextActivePlayerIndex(state.activeIndex);
+          state.lastTickTimestamp = performance.now();
+        }
+
+        renderPlayerCards();
+      }
+
+      // -----------------------------------------------------------------------
+      // 8. PAUSE / CHALLENGE HOLD
+      // -----------------------------------------------------------------------
+      function setPaused(shouldPause) {
+        if (state.status === 'setup') return;
+
+        if (shouldPause && state.status !== 'paused') {
+          state.status = 'paused';
+          state.lastTickTimestamp = null;
+          pausedPlayerName.textContent = state.players[state.activeIndex].name;
+          pauseOverlay.classList.remove('hidden');
+          pauseBtnText.textContent = 'PAUSED';
+          sound.playPauseToggle(true);
+          updateUndoButton();
+        } else if (!shouldPause && state.status === 'paused') {
+          state.status = 'running';
+          state.lastTickTimestamp = performance.now();
+          pauseOverlay.classList.add('hidden');
+          pauseBtnText.textContent = 'HOLD / PAUSE';
+          sound.playPauseToggle(false);
+          updateUndoButton();
+          renderPlayerCards();
+        }
+      }
+
+      pauseBtn.addEventListener('click', () => {
+        setPaused(state.status !== 'paused');
+      });
+
+      document.getElementById('resume-btn').addEventListener('click', () => {
+        setPaused(false);
+      });
+
+      undoBtn.addEventListener('click', undoLastTurn);
+
+      // -----------------------------------------------------------------------
+      // 9. ORIENTATION & RESET MODALS
+      // -----------------------------------------------------------------------
+      function updateOrientationLabel() {
+        document.getElementById('ingame-orient-label').textContent =
+          state.orientation === 'tabletop' ? 'Tabletop' : 'Grid';
+      }
+
+      document.getElementById('ingame-orient-btn').addEventListener('click', () => {
+        state.orientation = state.orientation === 'tabletop' ? 'grid' : 'tabletop';
+        updateOrientationLabel();
+        renderPlayerCards();
+      });
+
+      document.getElementById('reset-open-btn').addEventListener('click', () => {
+        if (state.status === 'running') {
+          setPaused(true);
+        }
+        resetModal.classList.remove('hidden');
+      });
+
+      document.getElementById('cancel-reset-btn').addEventListener('click', () => {
+        resetModal.classList.add('hidden');
+      });
+
+      document.getElementById('restart-same-btn').addEventListener('click', () => {
+        initGame();
+      });
+
+      document.getElementById('back-to-setup-btn').addEventListener('click', () => {
+        stopLoop();
+        wakeLock.release();
+        state.status = 'setup';
+        resetModal.classList.add('hidden');
+        pauseOverlay.classList.add('hidden');
+        gameScreen.classList.add('hidden');
+        setupScreen.classList.remove('hidden');
+      });
+
+      // -----------------------------------------------------------------------
+      // 10. KEYBOARD SHORTCUTS (SPACE/ENTER TO PASS, 'P' TO PAUSE)
+      // -----------------------------------------------------------------------
+      window.addEventListener('keydown', (e) => {
+        if (state.status === 'setup') return;
+        if (!resetModal.classList.contains('hidden')) {
+          if (e.key === 'Escape') resetModal.classList.add('hidden');
+          return;
+        }
+
+        if (e.code === 'Space' || e.code === 'Enter') {
+          e.preventDefault();
+          if (state.status === 'paused') {
+            setPaused(false);
+          } else {
+            handlePlayerZoneTap(state.activeIndex);
+          }
+        } else if (e.key === 'p' || e.key === 'P') {
+          e.preventDefault();
+          setPaused(state.status !== 'paused');
+        } else if ((e.key === 'z' || e.key === 'Z') && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          undoLastTurn();
+        }
+      });
+
+      // -----------------------------------------------------------------------
+      // 11. DYNAMIC LAYOUT & CARD RENDERING
+      // -----------------------------------------------------------------------
+      function getGridLayoutClasses() {
+        const count = state.playerCount;
+        if (count === 2) {
+          return 'grid-cols-1 grid-rows-2';
+        }
+        if (count === 3) {
+          // 2 on top row, 1 wide across bottom row (or 2x2 grid with span-2)
+          return 'grid-cols-2 grid-rows-2';
+        }
+        return 'grid-cols-2 grid-rows-2';
+      }
+
+      /**
+       * Determines rotation & grid placement for Tabletop mode so players sitting
+       * around a phone/tablet placed flat in the center can read their clock naturally.
+       */
+      function getCardPlacementAndRotation(index) {
+        const count = state.playerCount;
+        const isTabletop = state.orientation === 'tabletop';
+
+        if (count === 2) {
+          // Player 1 (index 0) sits at top facing down (180deg in tabletop), Player 2 (index 1) at bottom facing up
+          return {
+            gridClass: '',
+            innerRotateClass: isTabletop && index === 0 ? 'rotate-180-table' : ''
+          };
+        }
+
+        if (count === 3) {
+          // Clockwise around table:
+          // Index 0: Top-Left (facing top edge -> 180deg)
+          // Index 1: Top-Right (facing top edge -> 180deg)
+          // Index 2: Bottom full-width (facing bottom edge -> 0deg)
+          if (index === 0) {
+            return {
+              gridClass: '',
+              innerRotateClass: isTabletop ? 'rotate-180-table' : ''
+            };
+          }
+          if (index === 1) {
+            return {
+              gridClass: '',
+              innerRotateClass: isTabletop ? 'rotate-180-table' : ''
+            };
+          }
+          return {
+            gridClass: 'col-span-2',
+            innerRotateClass: ''
+          };
+        }
+
+        // 4 Players Clockwise around table:
+        // Top-Left (0), Top-Right (1), Bottom-Right (2), Bottom-Left (3)
+        // Visual grid slots: [0: Top-Left, 1: Top-Right, 3: Bottom-Left, 2: Bottom-Right]
+        const orderMap = ['order-1', 'order-2', 'order-4', 'order-3'];
+        const rotateTop = isTabletop && (index === 0 || index === 1) ? 'rotate-180-table' : '';
+        return {
+          gridClass: orderMap[index],
+          innerRotateClass: rotateTop
+        };
+      }
+
+      function renderPlayerCards() {
+        playersGrid.className = `flex-1 p-2.5 sm:p-4 grid gap-2.5 sm:gap-4 overflow-hidden relative ${getGridLayoutClasses()}`;
+        playersGrid.innerHTML = '';
+
+        state.players.forEach((player, idx) => {
+          const isActive = idx === state.activeIndex && !player.skipped;
+          const isOvertime = player.remainingMs < 0;
+          const isFlaggedSuddenDeath = state.overtimeMode === 'suddendeath' && player.remainingMs <= 0;
+          const isLowTime = player.remainingMs > 0 && player.remainingMs <= 60000;
+          const penalty = state.overtimeMode === 'scrabble' ? calculateOvertimePenalty(player.remainingMs) : 0;
+
+          const { gridClass, innerRotateClass } = getCardPlacementAndRotation(idx);
+
+          const card = document.createElement('div');
+          card.id = `player-card-${idx}`;
+
+          // Card surface styling based on active/inactive/overtime state
+          let cardStyle = 'bg-slate-900/75 border-slate-800/90 opacity-65';
+          if (player.skipped) {
+            cardStyle = 'bg-slate-950/90 border-slate-900 opacity-40';
+          } else if (isActive) {
+            if (isOvertime || isFlaggedSuddenDeath) {
+              cardStyle = 'bg-rose-950/60 border-rose-500 card-active-overtime cursor-pointer opacity-100';
+            } else {
+              cardStyle = 'bg-emerald-950/45 border-emerald-500 card-active cursor-pointer opacity-100';
+            }
+          }
+
+          card.className = `relative rounded-2xl sm:rounded-3xl border-2 transition-all duration-150 flex flex-col justify-between p-3.5 sm:p-5 select-none overflow-hidden ${gridClass} ${cardStyle}`;
+
+          card.addEventListener('click', () => handlePlayerZoneTap(idx));
+
+          // Rotatable inner wrapper so tabletop orientation flips all text cleanly
+          const inner = document.createElement('div');
+          inner.className = `w-full h-full flex flex-col justify-between ${innerRotateClass}`;
+
+          // --- Top Row: Player Name, Turn Badge & Skip Toggle ---
+          const topRow = document.createElement('div');
+          topRow.className = 'flex items-center justify-between gap-2';
+
+          const nameGroup = document.createElement('div');
+          nameGroup.className = 'flex items-center gap-2 min-w-0';
+
+          const seatPill = document.createElement('span');
+          seatPill.className = isActive
+            ? 'w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-emerald-500 text-slate-950 font-mono text-xs sm:text-sm font-extrabold flex items-center justify-center shrink-0'
+            : 'w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-slate-800 text-slate-400 font-mono text-xs sm:text-sm font-bold flex items-center justify-center shrink-0';
+          seatPill.textContent = idx + 1;
+
+          const nameEl = document.createElement('span');
+          nameEl.className = isActive
+            ? 'font-extrabold text-base sm:text-xl text-white truncate'
+            : 'font-bold text-base sm:text-lg text-slate-300 truncate';
+          nameEl.textContent = player.name;
+
+          nameGroup.appendChild(seatPill);
+          nameGroup.appendChild(nameEl);
+
+          // Skip / Out Button (allows skipping a player who went out early)
+          const skipBtn = document.createElement('button');
+          skipBtn.type = 'button';
+          skipBtn.className = player.skipped
+            ? 'px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/50 text-amber-300 text-[11px] font-bold uppercase tracking-wider shrink-0 z-10'
+            : 'px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700/70 text-slate-400 hover:text-slate-200 text-[11px] font-semibold uppercase tracking-wider shrink-0 z-10';
+          skipBtn.textContent = player.skipped ? 'Out (Restore)' : 'Out / Skip';
+          skipBtn.addEventListener('click', (e) => togglePlayerSkip(idx, e));
+
+          topRow.appendChild(nameGroup);
+          topRow.appendChild(skipBtn);
+
+          // --- Center Row: Large Tabular Clock Digits + Penalty Badge ---
+          const centerRow = document.createElement('div');
+          centerRow.className = 'my-auto flex flex-col items-center justify-center text-center py-1';
+
+          const clockDigits = document.createElement('div');
+          clockDigits.id = `clock-digits-${idx}`;
+
+          let digitColor = 'text-slate-200';
+          if (player.skipped) {
+            digitColor = 'text-slate-600 line-through';
+          } else if (isOvertime || isFlaggedSuddenDeath) {
+            digitColor = 'text-rose-400';
+          } else if (isLowTime && isActive) {
+            digitColor = 'text-amber-300';
+          } else if (isActive) {
+            digitColor = 'text-white';
+          }
+
+          // Responsive font scaling based on player count so digits never overflow
+          const sizeClass = state.playerCount === 2
+            ? 'text-6xl sm:text-8xl md:text-9xl'
+            : 'text-4xl sm:text-6xl md:text-7xl';
+
+          clockDigits.className = `tabular-clock font-extrabold leading-none ${sizeClass} ${digitColor}`;
+          clockDigits.textContent = formatClockTime(player.remainingMs);
+          centerRow.appendChild(clockDigits);
+
+          // Penalty or Flag Status Pill
+          const statusContainer = document.createElement('div');
+          statusContainer.id = `clock-status-${idx}`;
+          statusContainer.className = 'mt-2 min-h-[24px] flex items-center justify-center';
+
+          if (penalty > 0) {
+            statusContainer.innerHTML = `
+              <span class="px-3 py-0.5 rounded-full bg-rose-500/25 border border-rose-500/60 text-rose-300 font-mono text-xs sm:text-sm font-extrabold">
+                OVERTIME PENALTY: -${penalty} PTS
+              </span>
+            `;
+          } else if (isFlaggedSuddenDeath) {
+            statusContainer.innerHTML = `
+              <span class="px-3 py-0.5 rounded-full bg-rose-500/25 border border-rose-500/60 text-rose-300 text-xs sm:text-sm font-extrabold uppercase tracking-wider">
+                TIME EXPIRED
+              </span>
+            `;
+          } else if (isActive) {
+            const promptText = state.status === 'ready'
+              ? 'TAP TO START CLOCK'
+              : 'YOUR TURN — TAP TO PASS';
+            statusContainer.innerHTML = `
+              <span class="px-3 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] sm:text-xs font-extrabold tracking-wider uppercase animate-pulse">
+                ${promptText}
+              </span>
+            `;
+          }
+
+          centerRow.appendChild(statusContainer);
+
+          // --- Bottom Row: Move Counter & Rule Indicator ---
+          const bottomRow = document.createElement('div');
+          bottomRow.className = 'flex items-center justify-between text-xs text-slate-400 font-medium';
+
+          const movesEl = document.createElement('span');
+          movesEl.className = 'font-mono';
+          movesEl.textContent = `Moves: ${player.moves}`;
+
+          const modeTag = document.createElement('span');
+          modeTag.className = 'text-[11px] text-slate-500';
+          modeTag.textContent = player.skipped
+            ? 'Skipped in rotation'
+            : (state.overtimeMode === 'scrabble' ? '-10 pts/min OT' : 'Sudden Death');
+
+          bottomRow.appendChild(movesEl);
+          bottomRow.appendChild(modeTag);
+
+          inner.appendChild(topRow);
+          inner.appendChild(centerRow);
+          inner.appendChild(bottomRow);
+          card.appendChild(inner);
+          playersGrid.appendChild(card);
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // 12. HIGH-PRECISION REAL-TIME COUNTDOWN LOOP (requestAnimationFrame)
+      // -----------------------------------------------------------------------
+      function updateActiveClockDOM(player, idx) {
+        const digitsEl = document.getElementById(`clock-digits-${idx}`);
+        const statusEl = document.getElementById(`clock-status-${idx}`);
+        if (!digitsEl) return;
+
+        digitsEl.textContent = formatClockTime(player.remainingMs);
+
+        const isOvertime = player.remainingMs < 0;
+        const isFlaggedSuddenDeath = state.overtimeMode === 'suddendeath' && player.remainingMs <= 0;
+        const isLowTime = player.remainingMs > 0 && player.remainingMs <= 60000;
+
+        // Update digit color transitions smoothly
+        if (isOvertime || isFlaggedSuddenDeath) {
+          digitsEl.classList.remove('text-white', 'text-amber-300');
+          digitsEl.classList.add('text-rose-400');
+        } else if (isLowTime) {
+          digitsEl.classList.remove('text-white');
+          digitsEl.classList.add('text-amber-300');
+        }
+
+        // Update penalty pill if in Scrabble Overtime
+        if (state.overtimeMode === 'scrabble' && isOvertime && statusEl) {
+          const penalty = calculateOvertimePenalty(player.remainingMs);
+          statusEl.innerHTML = `
+            <span class="px-3 py-0.5 rounded-full bg-rose-500/25 border border-rose-500/60 text-rose-300 font-mono text-xs sm:text-sm font-extrabold">
+              OVERTIME PENALTY: -${penalty} PTS
+            </span>
+          `;
+        } else if (isFlaggedSuddenDeath && statusEl) {
+          statusEl.innerHTML = `
+            <span class="px-3 py-0.5 rounded-full bg-rose-500/25 border border-rose-500/60 text-rose-300 text-xs sm:text-sm font-extrabold uppercase tracking-wider">
+              TIME EXPIRED
+            </span>
+          `;
+        }
+      }
+
+      function tick(now) {
+        if (state.status === 'running') {
+          if (state.lastTickTimestamp !== null) {
+            const delta = now - state.lastTickTimestamp;
+            const activePlayer = state.players[state.activeIndex];
+
+            if (activePlayer && !activePlayer.skipped) {
+              const prevMs = activePlayer.remainingMs;
+              activePlayer.remainingMs -= delta;
+
+              // Sudden Death clamps at 0
+              if (state.overtimeMode === 'suddendeath' && activePlayer.remainingMs <= 0) {
+                activePlayer.remainingMs = 0;
+              }
+
+              // Audio Alerts at 1:00, 0:10, and 0:00
+              if (!activePlayer.warned60 && prevMs > 60000 && activePlayer.remainingMs <= 60000) {
+                activePlayer.warned60 = true;
+                sound.playWarningBeep(false);
+              }
+              if (!activePlayer.warned10 && prevMs > 10000 && activePlayer.remainingMs <= 10000) {
+                activePlayer.warned10 = true;
+                sound.playWarningBeep(true);
+              }
+              if (!activePlayer.warnedZero && prevMs > 0 && activePlayer.remainingMs <= 0) {
+                activePlayer.warnedZero = true;
+                sound.playOvertimeChime();
+                renderPlayerCards(); // Re-render card border to red overtime pulse
+              }
+
+              updateActiveClockDOM(activePlayer, state.activeIndex);
+            }
+          }
+          state.lastTickTimestamp = now;
+        } else {
+          state.lastTickTimestamp = null;
+        }
+
+        state.rafId = requestAnimationFrame(tick);
+      }
+
+      function startLoop() {
+        stopLoop();
+        state.rafId = requestAnimationFrame(tick);
+      }
+
+      function stopLoop() {
+        if (state.rafId !== null) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+      }
+
+      // Initialize default setup inputs on page load
+      renderPlayerNameInputs();
+    })();
+  </script>
+</body>
+</html>
