@@ -224,6 +224,7 @@
         </button>
       </div>
     </div>
+  </div>
 
   <!-- ===================================================================== -->
   <!-- VIEW 2: ACTIVE GAMEPLAY CLOCK INTERFACE (100dvh, NO SCROLL)           -->
@@ -232,7 +233,7 @@
 
     <!-- Top Neutral Control Bar -->
     <header class="h-14 sm:h-16 px-3 sm:px-5 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2 z-20 shrink-0">
-      <!-- Left: Wake Lock & Rule Badge -->
+      <!-- Left: Wake Lock & Setup Button -->
       <div class="flex items-center gap-2 min-w-0">
         <button type="button" id="reset-open-btn" title="Reset or Return to Setup"
           class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/70 transition-colors flex items-center gap-1.5 text-xs font-semibold">
@@ -315,7 +316,7 @@
       </div>
     </div>
 
-    <!-- Custom Reset / Back to Setup Confirmation Modal (Never uses window.confirm) -->
+    <!-- Custom Reset / Back to Setup Confirmation Modal -->
     <div id="reset-modal" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-40 flex items-center justify-center p-4">
       <div class="max-w-sm w-full bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl">
         <h3 class="text-xl font-bold text-white">End Current Game?</h3>
@@ -371,7 +372,6 @@
           return this.ctx;
         }
 
-        // Tactile mechanical clock button click
         playTurnSwitch() {
           const ctx = this.ensureContext();
           if (!ctx) return;
@@ -392,7 +392,6 @@
           osc.stop(now + 0.065);
         }
 
-        // Subtle low-time warning beep (at 1:00 and 0:10)
         playWarningBeep(urgent = false) {
           const ctx = this.ensureContext();
           if (!ctx) return;
@@ -412,7 +411,6 @@
           osc.stop(now + 0.15);
         }
 
-        // Double chime when crossing 0:00 into overtime or quit
         playOvertimeChime() {
           const ctx = this.ensureContext();
           if (!ctx) return;
@@ -435,7 +433,6 @@
           });
         }
 
-        // Pause / Resume tone
         playPauseToggle(paused) {
           const ctx = this.ensureContext();
           if (!ctx) return;
@@ -520,21 +517,19 @@
       // 3. APPLICATION STATE
       // -----------------------------------------------------------------------
       const state = {
-        // Setup settings
         playerCount: 3,
         playerNames: ['Player 1', 'Player 2', 'Player 3', 'Player 4'],
         minutesPerPlayer: 25,
         isCustomTime: false,
-        overtimeMode: 'scrabble', // 'scrabble' (-10 pts/min) | 'suddendeath' (stops at 0)
+        overtimeMode: 'scrabble', // 'scrabble' | 'suddendeath'
         orientation: 'tabletop',  // 'tabletop' | 'grid'
 
-        // Runtime game state
         status: 'setup', // 'setup' | 'ready' | 'running' | 'paused'
-        players: [],     // { id, name, remainingMs, moves, skipped, warned60, warned10, warnedZero }
+        players: [],
         activeIndex: 0,
         lastTickTimestamp: null,
         rafId: null,
-        history: []      // Undo stack storing deep snapshots of players + activeIndex
+        history: []
       };
 
       // -----------------------------------------------------------------------
@@ -584,7 +579,6 @@
         }
       }
 
-      // Player count buttons
       document.querySelectorAll('.count-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           state.playerCount = parseInt(btn.dataset.count, 10);
@@ -598,7 +592,6 @@
         });
       });
 
-      // Time preset buttons
       document.querySelectorAll('.time-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const val = btn.dataset.mins;
@@ -625,7 +618,6 @@
         state.minutesPerPlayer = parsed;
       });
 
-      // Overtime mode toggle
       const ruleOvertimeBtn = document.getElementById('rule-overtime-btn');
       const ruleSuddenDeathBtn = document.getElementById('rule-suddendeath-btn');
       const ruleDesc = document.getElementById('rule-desc');
@@ -644,7 +636,6 @@
         ruleDesc.textContent = 'Clock stops at 0:00 (Flagged / Out of Time).';
       });
 
-      // Table Orientation toggle
       const orientTableBtn = document.getElementById('orient-table-btn');
       const orientGridBtn = document.getElementById('orient-grid-btn');
       const orientDesc = document.getElementById('orient-desc');
@@ -663,7 +654,6 @@
         orientDesc.textContent = 'All player clocks upright; ideal for laptops or external displays.';
       });
 
-      // Sound toggle sync across Setup and Game screens
       function syncSoundUI() {
         const icon = sound.enabled ? '🔊' : '🔇';
         document.getElementById('sound-icon').textContent = icon;
@@ -705,7 +695,7 @@
         }
 
         state.activeIndex = 0;
-        state.status = 'ready'; // Starts on first tap or Spacebar so player 1 isn't rushed immediately
+        state.status = 'ready';
         state.history = [];
         state.lastTickTimestamp = null;
 
@@ -726,12 +716,6 @@
         initGame();
       });
 
-      /**
-       * Formats milliseconds into tournament Scrabble clock display:
-       * - Positive >= 10s: MM:SS
-       * - Positive < 10s:  0:09.4 (shows tenths of a second)
-       * - Negative (Overtime): -0:01, -1:15
-       */
       function formatClockTime(ms) {
         if (ms < 0) {
           const absMs = Math.abs(ms);
@@ -757,10 +741,6 @@
         return `${mins}:${secs.toString().padStart(2, '0')}`;
       }
 
-      /**
-       * Official Scrabble Overtime Penalty:
-       * -10 points per started minute of overtime (e.g., -0:01 -> -10 pts, -1:01 -> -20 pts)
-       */
       function calculateOvertimePenalty(ms) {
         if (ms >= 0) return 0;
         const overtimeMs = Math.abs(ms);
@@ -805,18 +785,13 @@
             return candidate;
           }
         }
-        return currentIndex; // Fallback if everyone is marked skipped
+        return currentIndex;
       }
 
       function handlePlayerZoneTap(playerIndex) {
         if (state.status === 'paused') return;
-
-        // Only the active player can tap their own zone to pass turn
         if (playerIndex !== state.activeIndex) return;
 
-        // If game is in 'ready' state (before clock begins ticking), first tap starts Player 1's clock OR passes?
-        // Standard UX: Start Player 1 immediately upon entering game, OR tap active card to start/pass.
-        // Making clock start running immediately upon pressing "START CLOCK" is intuitive, or if paused/ready:
         if (state.status === 'ready') {
           state.status = 'running';
           state.lastTickTimestamp = performance.now();
@@ -825,13 +800,8 @@
           return;
         }
 
-        // Save snapshot before advancing turn
         pushUndoSnapshot();
-
-        // Increment move count for the player finishing their turn
         state.players[state.activeIndex].moves += 1;
-
-        // Advance circularly to next non-skipped player
         state.activeIndex = getNextActivePlayerIndex(state.activeIndex);
         state.lastTickTimestamp = performance.now();
 
@@ -843,7 +813,6 @@
         event.stopPropagation();
         const target = state.players[playerIndex];
 
-        // Prevent skipping the last remaining active player
         const activeCount = state.players.filter((p) => !p.skipped).length;
         if (!target.skipped && activeCount <= 1) {
           return;
@@ -852,7 +821,6 @@
         pushUndoSnapshot();
         target.skipped = !target.skipped;
 
-        // If the currently active player just marked themselves "Out/Skipped", advance turn immediately
         if (target.skipped && playerIndex === state.activeIndex) {
           state.activeIndex = getNextActivePlayerIndex(state.activeIndex);
           state.lastTickTimestamp = performance.now();
@@ -970,22 +938,16 @@
           return 'grid-cols-1 grid-rows-2';
         }
         if (count === 3) {
-          // 2 on top row, 1 wide across bottom row (or 2x2 grid with span-2)
           return 'grid-cols-2 grid-rows-2';
         }
         return 'grid-cols-2 grid-rows-2';
       }
 
-      /**
-       * Determines rotation & grid placement for Tabletop mode so players sitting
-       * around a phone/tablet placed flat in the center can read their clock naturally.
-       */
       function getCardPlacementAndRotation(index) {
         const count = state.playerCount;
         const isTabletop = state.orientation === 'tabletop';
 
         if (count === 2) {
-          // Player 1 (index 0) sits at top facing down (180deg in tabletop), Player 2 (index 1) at bottom facing up
           return {
             gridClass: '',
             innerRotateClass: isTabletop && index === 0 ? 'rotate-180-table' : ''
@@ -993,10 +955,6 @@
         }
 
         if (count === 3) {
-          // Clockwise around table:
-          // Index 0: Top-Left (facing top edge -> 180deg)
-          // Index 1: Top-Right (facing top edge -> 180deg)
-          // Index 2: Bottom full-width (facing bottom edge -> 0deg)
           if (index === 0) {
             return {
               gridClass: '',
@@ -1015,9 +973,6 @@
           };
         }
 
-        // 4 Players Clockwise around table:
-        // Top-Left (0), Top-Right (1), Bottom-Right (2), Bottom-Left (3)
-        // Visual grid slots: [0: Top-Left, 1: Top-Right, 3: Bottom-Left, 2: Bottom-Right]
         const orderMap = ['order-1', 'order-2', 'order-4', 'order-3'];
         const rotateTop = isTabletop && (index === 0 || index === 1) ? 'rotate-180-table' : '';
         return {
@@ -1042,7 +997,6 @@
           const card = document.createElement('div');
           card.id = `player-card-${idx}`;
 
-          // Card surface styling based on active/inactive/overtime state
           let cardStyle = 'bg-slate-900/75 border-slate-800/90 opacity-65';
           if (player.skipped) {
             cardStyle = 'bg-slate-950/90 border-slate-900 opacity-40';
@@ -1055,14 +1009,11 @@
           }
 
           card.className = `relative rounded-2xl sm:rounded-3xl border-2 transition-all duration-150 flex flex-col justify-between p-3.5 sm:p-5 select-none overflow-hidden ${gridClass} ${cardStyle}`;
-
           card.addEventListener('click', () => handlePlayerZoneTap(idx));
 
-          // Rotatable inner wrapper so tabletop orientation flips all text cleanly
           const inner = document.createElement('div');
           inner.className = `w-full h-full flex flex-col justify-between ${innerRotateClass}`;
 
-          // --- Top Row: Player Name, Turn Badge & Skip Toggle ---
           const topRow = document.createElement('div');
           topRow.className = 'flex items-center justify-between gap-2';
 
@@ -1084,7 +1035,6 @@
           nameGroup.appendChild(seatPill);
           nameGroup.appendChild(nameEl);
 
-          // Skip / Out Button (allows skipping a player who went out early)
           const skipBtn = document.createElement('button');
           skipBtn.type = 'button';
           skipBtn.className = player.skipped
@@ -1096,7 +1046,6 @@
           topRow.appendChild(nameGroup);
           topRow.appendChild(skipBtn);
 
-          // --- Center Row: Large Tabular Clock Digits + Penalty Badge ---
           const centerRow = document.createElement('div');
           centerRow.className = 'my-auto flex flex-col items-center justify-center text-center py-1';
 
@@ -1114,7 +1063,6 @@
             digitColor = 'text-white';
           }
 
-          // Responsive font scaling based on player count so digits never overflow
           const sizeClass = state.playerCount === 2
             ? 'text-6xl sm:text-8xl md:text-9xl'
             : 'text-4xl sm:text-6xl md:text-7xl';
@@ -1123,7 +1071,6 @@
           clockDigits.textContent = formatClockTime(player.remainingMs);
           centerRow.appendChild(clockDigits);
 
-          // Penalty or Flag Status Pill
           const statusContainer = document.createElement('div');
           statusContainer.id = `clock-status-${idx}`;
           statusContainer.className = 'mt-2 min-h-[24px] flex items-center justify-center';
@@ -1153,7 +1100,6 @@
 
           centerRow.appendChild(statusContainer);
 
-          // --- Bottom Row: Move Counter & Rule Indicator ---
           const bottomRow = document.createElement('div');
           bottomRow.className = 'flex items-center justify-between text-xs text-slate-400 font-medium';
 
@@ -1192,7 +1138,6 @@
         const isFlaggedSuddenDeath = state.overtimeMode === 'suddendeath' && player.remainingMs <= 0;
         const isLowTime = player.remainingMs > 0 && player.remainingMs <= 60000;
 
-        // Update digit color transitions smoothly
         if (isOvertime || isFlaggedSuddenDeath) {
           digitsEl.classList.remove('text-white', 'text-amber-300');
           digitsEl.classList.add('text-rose-400');
@@ -1201,7 +1146,6 @@
           digitsEl.classList.add('text-amber-300');
         }
 
-        // Update penalty pill if in Scrabble Overtime
         if (state.overtimeMode === 'scrabble' && isOvertime && statusEl) {
           const penalty = calculateOvertimePenalty(player.remainingMs);
           statusEl.innerHTML = `
@@ -1228,12 +1172,10 @@
               const prevMs = activePlayer.remainingMs;
               activePlayer.remainingMs -= delta;
 
-              // Sudden Death clamps at 0
               if (state.overtimeMode === 'suddendeath' && activePlayer.remainingMs <= 0) {
                 activePlayer.remainingMs = 0;
               }
 
-              // Audio Alerts at 1:00, 0:10, and 0:00
               if (!activePlayer.warned60 && prevMs > 60000 && activePlayer.remainingMs <= 60000) {
                 activePlayer.warned60 = true;
                 sound.playWarningBeep(false);
@@ -1245,7 +1187,7 @@
               if (!activePlayer.warnedZero && prevMs > 0 && activePlayer.remainingMs <= 0) {
                 activePlayer.warnedZero = true;
                 sound.playOvertimeChime();
-                renderPlayerCards(); // Re-render card border to red overtime pulse
+                renderPlayerCards();
               }
 
               updateActiveClockDOM(activePlayer, state.activeIndex);
@@ -1271,18 +1213,17 @@
         }
       }
 
-      // Initialize default setup inputs on page load
       renderPlayerNameInputs();
     })();
   </script>
   <script>
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js").catch((err) => {
-        console.error("Service worker registration failed:", err);
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch((err) => {
+          console.error("Service worker registration failed:", err);
+        });
       });
-    });
-  }
-</script>
+    }
+  </script>
 </body>
 </html>
