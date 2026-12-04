@@ -92,6 +92,11 @@
       background: #334155;
       border-radius: 3px;
     }
+    #setup-screen.hidden, #game-screen.hidden,
+#pause-overlay.hidden, #reset-modal.hidden { display: none !important; }
+#game-screen:not(.hidden) { display: flex; }
+#pause-overlay:not(.hidden), #reset-modal:not(.hidden) { display: flex; }
+#players-grid { display: grid; min-height: 0; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col bg-slate-950 text-slate-100">
