@@ -3,12 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#020617" />
   <title>Multiplayer Scrabble Clock (2–4 Players)</title>
   <!-- Tailwind CSS via CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts: Inter & JetBrains Mono for crisp tabular numbers -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="manifest" href="./manifest.json" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
@@ -222,12 +224,6 @@
         </button>
       </div>
     </div>
-
-    <!-- Footer Tip -->
-    <p class="text-xs text-slate-500 mt-5 text-center">
-      Tip: Place device in center of table. Press <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 font-mono">Space</kbd> to pass turns or <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 font-mono">P</kbd> for Challenge Hold.
-    </p>
-  </div>
 
   <!-- ===================================================================== -->
   <!-- VIEW 2: ACTIVE GAMEPLAY CLOCK INTERFACE (100dvh, NO SCROLL)           -->
@@ -1279,5 +1275,14 @@
       renderPlayerNameInputs();
     })();
   </script>
+  <script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch((err) => {
+        console.error("Service worker registration failed:", err);
+      });
+    });
+  }
+</script>
 </body>
 </html>
