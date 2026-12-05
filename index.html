@@ -92,11 +92,61 @@
       background: #334155;
       border-radius: 3px;
     }
-    #setup-screen.hidden, #game-screen.hidden,
-#pause-overlay.hidden, #reset-modal.hidden { display: none !important; }
-#game-screen:not(.hidden) { display: flex; }
-#pause-overlay:not(.hidden), #reset-modal:not(.hidden) { display: flex; }
-#players-grid { display: grid; min-height: 0; }
+#game-screen {
+   position: fixed;
+   inset: 0; 
+   flex-direction: column; 
+   background: #020617; 
+   overflow: hidden; 
+    }
+#game-screen > header { 
+  height: 56px; 
+  flex-shrink: 0; 
+  display: flex; 
+  align-items: center; 
+  justify-content: space-between; 
+  gap: 8px; 
+  padding: 0 12px; 
+  background: #0f172a; 
+  border-bottom: 1px solid #1e293b; }
+#players-grid { 
+  flex: 1 1 0;
+  min-height: 0; 
+  display: grid; 
+  gap: 10px; 
+  padding: 10px; 
+  overflow: hidden; }
+#players-grid > div { 
+  min-height: 0; 
+  min-width: 0; 
+  display: flex; 
+  flex-direction: column; 
+  border: 2px solid #1e293b; 
+  border-radius: 20px; 
+  padding: 14px; 
+  overflow: hidden; 
+  background: #0f172a; }
+#players-grid > div > div { 
+  flex: 1; 
+  display: flex; 
+  flex-direction: column; 
+  justify-content: space-between; }
+#pause-overlay { 
+  position: fixed; 
+  inset: 56px 0 0 0; 
+  z-index: 30; 
+  background: rgba(2,6,23,.9); 
+  align-items: center; 
+  justify-content: center; 
+  padding: 24px; }
+#reset-modal { 
+  position: fixed; 
+  inset: 0; 
+  z-index: 40; 
+  background: rgba(2,6,23,.9); 
+  align-items: center; 
+  justify-content: center; 
+  padding: 16px; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col bg-slate-950 text-slate-100">
@@ -351,11 +401,17 @@
   <!-- APPLICATION LOGIC (STATE MACHINE, WEB AUDIO, WAKE LOCK, RENDERER)     -->
   <!-- ===================================================================== -->
   <script>
+    window.addEventListener('error', (e) => {
+  const box = document.createElement('pre');
+  box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#7f1d1d;color:#fff;padding:8px;font-size:12px;white-space:pre-wrap';
+  box.textContent = 'Error: ' + e.message + ' (line ' + e.lineno + ')';
+  document.body.appendChild(box);
+});
     (function () {
       'use strict';
 
       // -----------------------------------------------------------------------
-      // 1. WEB AUDIO SYNTHESIZER (Zero external sound files required)
+      // 1. WEB AUDIO SYNTHESIZER
       // -----------------------------------------------------------------------
       class SoundEngine {
         constructor() {
@@ -526,7 +582,7 @@
         playerNames: ['Player 1', 'Player 2', 'Player 3', 'Player 4'],
         minutesPerPlayer: 25,
         isCustomTime: false,
-        overtimeMode: 'scrabble', // 'scrabble' | 'suddendeath'
+        overtimeMode: 'scrabble', // 'scrabble' | 'quit'
         orientation: 'tabletop',  // 'tabletop' | 'grid'
 
         status: 'setup', // 'setup' | 'ready' | 'running' | 'paused'
@@ -987,7 +1043,10 @@
       }
 
       function renderPlayerCards() {
-        playersGrid.className = `flex-1 p-2.5 sm:p-4 grid gap-2.5 sm:gap-4 overflow-hidden relative ${getGridLayoutClasses()}`;
+        const cols = state.playerCount === 2 ? 1 : 2;
+        playersGrid.removeAttribute('class');
+        playersGrid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+        playersGrid.style.gridTemplateRows = 'repeat(2, minmax(0, 1fr))';
         playersGrid.innerHTML = '';
 
         state.players.forEach((player, idx) => {
@@ -1014,6 +1073,8 @@
           }
 
           card.className = `relative rounded-2xl sm:rounded-3xl border-2 transition-all duration-150 flex flex-col justify-between p-3.5 sm:p-5 select-none overflow-hidden ${gridClass} ${cardStyle}`;
+          if (state.playerCount === 3 && idx === 2) card.style.gridColumn = '1 / -1';
+          if (state.playerCount === 4) card.style.order = [1, 2, 4, 3][idx];
           card.addEventListener('click', () => handlePlayerZoneTap(idx));
 
           const inner = document.createElement('div');
